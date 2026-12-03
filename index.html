@@ -130,9 +130,20 @@ function selectRadius(site){
 }
 $('radiusSelect').addEventListener('change',()=>{const ids=[...radiusCircles.keys()];clearRadius();ids.forEach(id=>{const site=[...DATA,...DC,...ENERGY].find(x=>x.id===id);if(site)selectRadius(site);});});
 $('radiusClear').addEventListener('click',()=>{clearRadius();document.querySelectorAll('.site-radius').forEach(b=>b.textContent='반경 추가');});
-$('radiusFit').addEventListener('click',()=>{if(!radiusCircles.size||!map)return;const bounds=new kakao.maps.LatLngBounds();for(const circle of radiusCircles.values()){const cb=circle.getBounds();bounds.extend(cb.getSouthWest());bounds.extend(cb.getNorthEast());}map.setBounds(bounds);schedule();});
+let radiusFilterActive=false;
+function syncRadiusFilter(){
+ const b=$('radiusFit');b.classList.toggle('primary',radiusFilterActive);b.setAttribute('aria-pressed',String(radiusFilterActive));b.textContent=radiusFilterActive?'반경 보기 해제':'반경 보기';
+}
+function applyRadiusFilter(active){
+ radiusFilterActive=active;$('nearFilter').value=active?$('radiusSelect').value:'';syncRadiusFilter();$('detail').style.display='none';update();if(active)fit();
+}
+$('radiusFit').addEventListener('click',()=>applyRadiusFilter(!radiusFilterActive));
+$('radiusSelect').addEventListener('change',()=>{if(radiusFilterActive)applyRadiusFilter(true);});
+$('radiusClear').addEventListener('click',()=>{if(radiusFilterActive)applyRadiusFilter(false);});
+$('nearFilter').addEventListener('change',()=>{radiusFilterActive=!!$('nearFilter').value;if(radiusFilterActive){$('radiusSelect').value=$('nearFilter').value;const ids=[...radiusCircles.keys()];clearRadius();ids.forEach(id=>{const site=[...DATA,...DC,...ENERGY].find(x=>x.id===id);if(site)selectRadius(site);});}syncRadiusFilter();$('detail').style.display='none';});
+syncRadiusFilter();
 $('nearFilter').addEventListener('change',update);
-try{$('key').value=localStorage.getItem('kakao_key')||''}catch(e){}$('connect').onclick=connect;['query','industry','grade','dcCategory'].forEach(id=>$(id).addEventListener(id==='query'?'input':'change',update));$('fit').onclick=fit;update();
+try{$('key').value=localStorage.getItem('kakao_key')||''}catch(e){}$('connect').onclick=connect;['query','industry','grade','dcCategory'].forEach(id=>$(id).addEventListener(id==='query'?'input':'change',update));$('fit').onclick=()=>{if(radiusFilterActive)applyRadiusFilter(false);fit();};update();
 
 function energyDistance(x){return '한난 기준점: '+esc(x.nearest)+' · '+Number(x.distance).toFixed(3)+'km';}
 function energyDetail(x){return '<br>'+energyDistance(x)+Object.entries({'3km 이내 해당 기준점':x.points,'해당 기준점 수':x.pointCount,'좌표 유형':x.coordType,'확인사항':x.note,'원본 엑셀 행':x.sourceRow,'동일주소 원본 행수':x.duplicateCount}).map(([k,v])=>'<br>'+esc(k)+': '+esc(v??'')).join('');}
@@ -140,6 +151,6 @@ function dcDetail(x){return Object.entries({'사업자':x.operator,'센터명':x
 function dcDistance(x, paths=CADPATHS){const sy=111195,sx=sy*Math.cos(x.lat*Math.PI/180);let best=(NEAR_DIST[x.id]??20000)**2;for(const p of paths){if(p[2]<x.lat-20000/sy||p[0]>x.lat+20000/sy||p[3]<x.lng-20000/sx||p[1]>x.lng+20000/sx)continue;const v=p[4];for(let j=2;j<v.length;j+=2){let ay=(v[j-2]-x.lat)*sy,ax=(v[j-1]-x.lng)*sx,dy=(v[j]-v[j-2])*sy,dx=(v[j+1]-v[j-1])*sx;let t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/(dx*dx+dy*dy||1)));best=Math.min(best,(ax+t*dx)**2+(ay+t*dy)**2);}}if(best<20000**2)NEAR_DIST[x.id]=Math.sqrt(best);}
 function bioDetail(x){return '<br>지역: '+esc(x.region)+'<br>구분: '+esc(x.status)+'<br>원본 엑셀 행: '+esc(x.sourceRow)+(x.note?'<br>확인사항: '+esc(x.note):'');}
 function resolveDC(){if(!kakao.maps.services)return;const geo=new kakao.maps.services.Geocoder();const pending=[...DC,...BIO].filter(x=>x.geoQuery);let n=0;function next(){if(n>=pending.length){update();return;}const x=pending[n++];const query=x.geoQuery.replace(/\s*\([^)]*\)/g,'').replace(/(\d+)\s+번길/g,'$1번길').replace(/번지$/,'').trim();geo.addressSearch(query,(result,status)=>{if(status===kakao.maps.services.Status.OK&&result.length){x.lat=Number(result[0].y);x.lng=Number(result[0].x);dcDistance(x);}if((x.bio&&activeTab==='사업장')||(!x.bio&&activeTab==='데이터센터'))update();setTimeout(next,150);});}next();}
-$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{activeTab=b.dataset.tab;$('tabs').querySelectorAll('button').forEach(z=>z.classList.toggle('primary',z===b));$('industry').value='';$('grade').value='';$('dcCategory').value='';$('dcCategory').style.display=activeTab==='데이터센터'?'':'none';$('query').placeholder=activeTab==='사업장'?'업체명 · 주소 · 업종 검색':activeTab==='에너지다소비업체'?'사업장 주소 · 한난 기준점 검색':'센터명 · 사업자 · 주소 검색';$('nearFilter').value='';$('query').value='';$('industry').style.display=$('grade').style.display=activeTab==='사업장'?'':'none';$('detail').style.display='none';update();fit();});
+$('tabs').querySelectorAll('button').forEach(b=>b.onclick=()=>{activeTab=b.dataset.tab;$('tabs').querySelectorAll('button').forEach(z=>z.classList.toggle('primary',z===b));$('industry').value='';$('grade').value='';$('dcCategory').value='';$('dcCategory').style.display=activeTab==='데이터센터'?'':'none';$('query').placeholder=activeTab==='사업장'?'업체명 · 주소 · 업종 검색':activeTab==='에너지다소비업체'?'사업장 주소 · 한난 기준점 검색':'센터명 · 사업자 · 주소 검색';$('nearFilter').value=radiusFilterActive?$('radiusSelect').value:'';$('query').value='';$('industry').style.display=$('grade').style.display=activeTab==='사업장'?'':'none';$('detail').style.display='none';update();fit();});
 
 </script></body></html>
